@@ -1,0 +1,98 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum OrderStatus {
+  RECEIVED
+  SERVED
+}
+
+model Table {
+  id          String   @id @default(uuid())
+  tableNumber Int      @unique
+  floor       String   @default("1st Floor")
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  orders Order[]
+
+  @@index([isActive])
+}
+
+model MenuItem {
+  id          String   @id @default(uuid())
+  name        String
+  category    String
+  description String?
+  /// Stored in paise (smallest currency unit, e.g. ₹40.00 = 4000)
+  price       Int
+  imageUrl    String?
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  orderItems OrderItem[]
+
+  @@index([category, isAvailable])
+}
+
+model Order {
+  id            String        @id @default(uuid())
+  tableId       String
+  /// Server-calculated total in paise
+  totalAmount   Int
+  paymentStatus PaymentStatus @default(PENDING)
+  orderStatus   OrderStatus   @default(RECEIVED)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  table    Table       @relation(fields: [tableId], references: [id], onDelete: Restrict)
+  items    OrderItem[]
+  payments Payment[]
+
+  @@index([paymentStatus, orderStatus, createdAt])
+  @@index([tableId])
+}
+
+model OrderItem {
+  id         String @id @default(uuid())
+  orderId    String
+  menuItemId String
+  quantity   Int
+  /// Snapshot of MenuItem.price (in paise) at order creation time
+  unitPrice  Int
+
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([menuItemId])
+}
+
+model Payment {
+  id               String        @id @default(uuid())
+  orderId          String
+  gatewayOrderId   String        @unique
+  gatewayPaymentId String?       @unique
+  status           PaymentStatus @default(PENDING)
+  paidAt           DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([status])
+}
